@@ -92,41 +92,11 @@ func (server *Server) Serve(listener net.Listener) error {
 
 	server.logger.Info("server listening", "address", listener.Addr().String())
 
-	return server.acceptConnections()
+	return server.runEventLoop(listener)
 }
 
 func (server *Server) Ready() <-chan struct{} {
 	return server.ready
-}
-
-func (server *Server) acceptConnections() error {
-	for {
-		conn, err := server.listener.Accept()
-
-		if err != nil {
-			select {
-			case <-server.shutdownChan:
-				return nil
-			default:
-			}
-
-			server.logger.Error("accept connection", "error", err)
-			continue
-		}
-
-		if !server.trackConnection(conn) {
-			_ = conn.Close()
-			continue
-		}
-
-		go func(conn net.Conn) {
-			defer server.waitGroup.Done()
-			defer server.untrackConnection(conn)
-			server.ctx.ConnectionOpened()
-			server.handleConnection(conn)
-			server.ctx.ConnectionClosed()
-		}(conn)
-	}
 }
 
 func (server *Server) Close(shutdownContext context.Context) error {
@@ -193,21 +163,26 @@ func (server *Server) closeConnections() error {
 	return closeErr
 }
 
-func (server *Server) handleConnection(conn net.Conn) {
-	connectionTransferred := server.serveConnection(conn)
+func (server *Server) runSession(
+	conn net.Conn,
+	source io.Reader,
+	connContext *engine.ConnContext,
+	authenticated bool,
+) {
+	defer server.waitGroup.Done()
+	defer server.untrackConnection(conn)
+	defer server.ctx.ConnectionClosed()
+	defer server.ctx.Disconnect(connContext.ID)
 
-	if !connectionTransferred {
+	current := &session{context: connContext, authenticated: authenticated}
+
+	if !server.serveSession(conn, bufio.NewReader(source), current) {
 		_ = conn.Close()
 	}
 }
 
-func (server *Server) serveConnection(conn net.Conn) bool {
-	connContext := engine.NewConnContext(server.ctx, conn)
-	defer server.ctx.Disconnect(connContext.ID)
-
-	reader := bufio.NewReader(conn)
+func (server *Server) serveSession(conn net.Conn, reader *bufio.Reader, current *session) bool {
 	writer := bufio.NewWriter(conn)
-	authenticated := server.config.Auth == ""
 
 	for {
 		if err := conn.SetReadDeadline(time.Now().Add(server.config.ReadTimeout)); err != nil {
@@ -221,51 +196,21 @@ func (server *Server) serveConnection(conn net.Conn) bool {
 		}
 
 		command, valid := parseCommand(request)
+		response, rejected := current.reject(command, valid)
 
-		if !valid {
-			response := engine.Result{
-				Type:   engine.ResultError,
-				String: "ERR invalid command frame",
-			}
-
-			if err := server.writeResponse(writer, conn, response); err != nil {
-				return false
-			}
-
-			continue
-		}
-
-		cmdName := command.Name
-
-		if !authenticated {
-			handled, err := server.handleUnauthenticated(conn, writer, command, &authenticated, connContext)
-
-			if err != nil {
-				return false
-			}
-
-			if handled {
-				continue
-			}
-		}
-
-		if cmdName == "PSYNC" {
-			response := connContext.SynchronizeReplica(command.Args)
+		switch {
+		case rejected:
+		case command.Name == "PSYNC":
+			response = current.context.SynchronizeReplica(command.Args)
 			server.ctx.CommandProcessed()
 
-			if response.Type == engine.ResultError {
-				if err := server.writeResponse(writer, conn, response); err != nil {
-					return false
-				}
-
-				continue
+			if response.Type != engine.ResultError {
+				return true
 			}
-
-			return true
+		default:
+			response = engine.ExecuteCommand(current.context, command)
+			server.record(current, command, response)
 		}
-
-		response := engine.ExecuteCommand(connContext, command)
-		server.ctx.CommandProcessed()
 
 		if err := server.writeResponse(writer, conn, response); err != nil {
 			return false
@@ -296,32 +241,6 @@ func parseCommand(request resp.Value) (engine.Command, bool) {
 func validCommandPart(value resp.Value) bool {
 	return !value.IsNull &&
 		(value.Type == resp.TypeBulkString || value.Type == resp.TypeSimpleString)
-}
-
-func (server *Server) handleUnauthenticated(
-	conn net.Conn,
-	writer *bufio.Writer,
-	command engine.Command,
-	authenticated *bool,
-	connContext *engine.ConnContext,
-) (bool, error) {
-	switch command.Name {
-	case "AUTH":
-		response := engine.ExecuteCommand(connContext, command)
-
-		if response.Type == engine.ResultSimpleString && response.String == "OK" {
-			*authenticated = true
-		}
-
-		return true, server.writeResponse(writer, conn, response)
-
-	case "PING":
-		return false, nil
-
-	default:
-		response := engine.Result{Type: engine.ResultError, String: "NOAUTH Authentication required."}
-		return true, server.writeResponse(writer, conn, response)
-	}
 }
 
 func (server *Server) writeResponse(writer *bufio.Writer, conn net.Conn, result engine.Result) error {

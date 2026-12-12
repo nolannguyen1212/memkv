@@ -14,7 +14,7 @@ type WALDeferredAppender interface {
 }
 
 type pendingReply struct {
-	reply   chan Result
+	send    func(Result)
 	result  Result
 	durable bool
 }
@@ -70,16 +70,16 @@ func (ctx *Context) appendDeferred(batch mutation.Batch) (bool, error) {
 	return true, nil
 }
 
-func (ctx *Context) respond(reply chan Result, result Result, appendsBefore int) {
+func (ctx *Context) respond(send func(Result), result Result, appendsBefore int) {
 	group := ctx.group
 
 	if group == nil || !group.active || !group.dirty {
-		reply <- result
+		send(result)
 		return
 	}
 
 	group.replies = append(group.replies, pendingReply{
-		reply:   reply,
+		send:    send,
 		result:  result,
 		durable: group.appends > appendsBefore,
 	})
@@ -141,11 +141,11 @@ func (ctx *Context) flushGroup() {
 
 	for _, pending := range group.replies {
 		if syncErr != nil && pending.durable {
-			pending.reply <- persistenceError()
+			pending.send(persistenceError())
 			continue
 		}
 
-		pending.reply <- pending.result
+		pending.send(pending.result)
 	}
 
 	group.dirty = false

@@ -65,7 +65,7 @@ type Context struct {
 	done              chan struct{}
 	ready             chan struct{}
 	running           atomic.Bool
-	directMu          sync.Mutex
+	mu                sync.Mutex
 	deriveCapacity    bool
 	group             *groupCommit
 }
@@ -143,8 +143,8 @@ func (ctx *Context) RestoreSnapshot(state store.LogicalSnapshot) error {
 		}
 	}
 
-	ctx.directMu.Lock()
-	defer ctx.directMu.Unlock()
+	ctx.mu.Lock()
+	defer ctx.mu.Unlock()
 	return ctx.Store.Restore(state, ctx.Store.Now())
 }
 
@@ -203,8 +203,8 @@ func Execute(connContext *ConnContext, name string, args []string) Result {
 }
 
 func BootstrapExecute(connContext *ConnContext, name string, args []string) Result {
-	connContext.directMu.Lock()
-	defer connContext.directMu.Unlock()
+	connContext.mu.Lock()
+	defer connContext.mu.Unlock()
 
 	if connContext.running.Load() {
 		return errorReply("ERR bootstrap execution is unavailable while engine is running")
@@ -258,7 +258,7 @@ func shouldQueue(connContext *ConnContext, command registeredCommand, exists boo
 
 func isReadOnlyWrite(connContext *ConnContext, command registeredCommand) bool {
 	return command.write &&
-		connContext.Connection != nil &&
+		connContext.Client &&
 		connContext.Replication != nil &&
 		connContext.Replication.IsReplica()
 }

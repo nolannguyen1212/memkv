@@ -14,16 +14,13 @@ Features:
 
 ![MemKV architecture](assets/architecture.svg)
 
-### One engine, no locks
+### One event loop
 
-Each client connection gets its own goroutine that parses commands and sends replies. Parsed commands go into a bounded queue, and **a single engine goroutine executes them one by one**.
+One goroutine serves all TCP clients using I/O multiplexing, as in Redis. `internal/io_multiplexing` wraps `epoll` on Linux and `kqueue` on macOS. Each iteration reads the ready sockets, executes the commands, syncs the WAL once, and writes the replies.
 
-Because only the engine touches the data, the store needs no locks, and every command sees a consistent state. The trade-offs:
+Replication, snapshots and WAL rewrite run in other goroutines. A mutex in the engine keeps them and the event loop from touching data at the same time. Replication links leave the loop at `PSYNC` and use their own goroutines.
 
-- A slow command delays the commands behind it.
-- When the queue is full, clients wait (backpressure).
-
-Networking, disk I/O, and replication still run in other goroutines, so MemKV is not single-threaded overall.
+Because commands run one at a time, a slow command or `fsync` delays every client.
 
 ### Store
 
@@ -103,6 +100,7 @@ Not implemented: ACL users, scripting, pub/sub, clustering, sharding, and replic
 ### Requirements
 
 - Go 1.25 or newer
+- Linux or macOS
 - Make
 - `redis-cli` (optional, for trying commands)
 

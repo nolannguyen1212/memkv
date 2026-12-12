@@ -21,8 +21,8 @@ func (log *transactionWAL) AppendBatch(batch mutation.Batch) error {
 }
 
 func (ctx *Context) Replay(commands []QueuedCommand) error {
-	ctx.directMu.Lock()
-	defer ctx.directMu.Unlock()
+	ctx.mu.Lock()
+	defer ctx.mu.Unlock()
 
 	if len(commands) == 1 {
 		return ctx.applyCommittedCommand(commands[0])

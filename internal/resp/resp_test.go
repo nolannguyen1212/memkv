@@ -122,3 +122,37 @@ func BenchmarkCodec(b *testing.B) {
 		}
 	})
 }
+
+func TestDecodeFrame(t *testing.T) {
+	frame := "*3\r\n$3\r\nSET\r\n$-1\r\n$5\r\nva\r\ne\r\n"
+
+	for end := range len(frame) {
+		if _, _, status := DecodeFrame([]byte(frame[:end]), DefaultLimits()); status != StatusIncomplete {
+			t.Fatalf("DecodeFrame(%q) status = %d, want incomplete", frame[:end], status)
+		}
+	}
+
+	value, length, status := DecodeFrame([]byte(frame+"*1\r\n"), DefaultLimits())
+
+	if status != StatusCompleted || length != len(frame) || len(value.Array) != 3 {
+		t.Fatalf("DecodeFrame() = %d, %d, want %d", length, status, len(frame))
+	}
+}
+
+func TestDecodeFrameRejectsInvalidInput(t *testing.T) {
+	limits := Limits{MaxBulkLength: 8, MaxArrayLength: 2, MaxDepth: 1, MaxLineLength: 8}
+
+	for _, input := range []string{
+		"PING\r\n",
+		"$9\r\n",
+		"$-2\r\n",
+		"*3\r\n",
+		"*x\r\n",
+		"*1\r\n*1\r\n:1\r\n",
+		"+0123456789a",
+	} {
+		if _, _, status := DecodeFrame([]byte(input), limits); status != StatusInvalid {
+			t.Errorf("DecodeFrame(%q) status = %d, want invalid", input, status)
+		}
+	}
+}
