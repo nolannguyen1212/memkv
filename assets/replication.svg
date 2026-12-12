@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 580" width="960" height="580">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#111"/></marker></defs>
+<style>.b{font:700 19px Georgia,"Times New Roman",serif;fill:#111}.g{font:italic 19px Georgia,"Times New Roman",serif;fill:#333}.s{font:italic 14px Georgia,"Times New Roman",serif;fill:#444}.n{font:700 14px Georgia,"Times New Roman",serif;fill:#fff}.w{font:700 17px Georgia,"Times New Roman",serif;fill:#fff}.l{font:italic 15px Georgia,"Times New Roman",serif;fill:#111;stroke:#fff;stroke-width:3.5px;paint-order:stroke}</style>
+<rect width="960" height="580" fill="#0d0d0d"/>
+<rect x="40" y="40" width="880" height="250" fill="#f4f6f2"/>
+<text transform="translate(62,165.0) rotate(-90)" text-anchor="middle" class="g">Propagation</text>
+<rect x="40" y="320" width="880" height="220" fill="#f1f6f7"/>
+<text transform="translate(62,430.0) rotate(-90)" text-anchor="middle" class="g">Reconnect</text>
+<rect x="114" y="74" width="150" height="64" fill="#000" opacity=".35"/>
+<rect x="110" y="70" width="150" height="64" fill="#fff" stroke="#111" stroke-width="1.5"/>
+<text x="185.0" y="99" text-anchor="middle" class="b">Write</text>
+<text x="185.0" y="119" text-anchor="middle" class="s">after the WAL flush</text>
+<rect x="99" y="59" width="24" height="24" fill="#111"/>
+<text x="111" y="76" text-anchor="middle" class="n">1</text>
+<rect x="329" y="74" width="150" height="64" fill="#000" opacity=".35"/>
+<rect x="325" y="70" width="150" height="64" fill="#fff" stroke="#111" stroke-width="1.5"/>
+<text x="400.0" y="99" text-anchor="middle" class="b">Encode</text>
+<text x="400.0" y="119" text-anchor="middle" class="s">as RESP commands</text>
+<rect x="314" y="59" width="24" height="24" fill="#111"/>
+<text x="326" y="76" text-anchor="middle" class="n">2</text>
+<rect x="544" y="74" width="150" height="64" fill="#000" opacity=".35"/>
+<rect x="540" y="70" width="150" height="64" fill="#fff" stroke="#111" stroke-width="1.5"/>
+<text x="615.0" y="99" text-anchor="middle" class="b">Queue</text>
+<text x="615.0" y="119" text-anchor="middle" class="s">one per replica</text>
+<rect x="529" y="59" width="24" height="24" fill="#111"/>
+<text x="541" y="76" text-anchor="middle" class="n">3</text>
+<rect x="759" y="74" width="150" height="64" fill="#000" opacity=".35"/>
+<rect x="755" y="70" width="150" height="64" fill="#fff" stroke="#111" stroke-width="1.5"/>
+<text x="830.0" y="99" text-anchor="middle" class="b">Replica</text>
+<text x="830.0" y="119" text-anchor="middle" class="s">applies commands</text>
+<rect x="744" y="59" width="24" height="24" fill="#111"/>
+<text x="756" y="76" text-anchor="middle" class="n">4</text>
+<rect x="329" y="184" width="150" height="64" fill="#000" opacity=".35"/>
+<rect x="325" y="180" width="150" height="64" fill="#fff" stroke="#111" stroke-width="1.5"/>
+<text x="400.0" y="209" text-anchor="middle" class="b">Backlog</text>
+<text x="400.0" y="229" text-anchor="middle" class="s">ring buffer, a copy</text>
+<path d="M260,102 L325,102" fill="none" stroke="#fff" stroke-width="4.5" opacity=".9"/>
+<path d="M260,102 L325,102" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M475,102 L540,102" fill="none" stroke="#fff" stroke-width="4.5" opacity=".9"/>
+<path d="M475,102 L540,102" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M690,102 L755,102" fill="none" stroke="#fff" stroke-width="4.5" opacity=".9"/>
+<path d="M690,102 L755,102" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="722.5" y="92" text-anchor="middle" class="l">socket</text>
+<path d="M400.0,134 L400.0,180" fill="none" stroke="#fff" stroke-width="4.5" opacity=".9"/>
+<path d="M400.0,134 L400.0,180" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="114" y="372" width="150" height="64" fill="#000" opacity=".35"/>
+<rect x="110" y="368" width="150" height="64" fill="#fff" stroke="#111" stroke-width="1.5"/>
+<text x="185.0" y="397" text-anchor="middle" class="b">Replica</text>
+<text x="185.0" y="417" text-anchor="middle" class="s">sends PSYNC</text>
+<rect x="329" y="372" width="150" height="64" fill="#000" opacity=".35"/>
+<rect x="325" y="368" width="150" height="64" fill="#fff" stroke="#111" stroke-width="1.5"/>
+<text x="400.0" y="397" text-anchor="middle" class="b">Offset kept?</text>
+<text x="400.0" y="417" text-anchor="middle" class="s">in the backlog</text>
+<rect x="544" y="339" width="150" height="64" fill="#000" opacity=".35"/>
+<rect x="540" y="335" width="150" height="64" fill="#fff" stroke="#111" stroke-width="1.5"/>
+<text x="615.0" y="364" text-anchor="middle" class="b">Send the gap</text>
+<text x="615.0" y="384" text-anchor="middle" class="s">partial resync</text>
+<rect x="544" y="429" width="150" height="64" fill="#000" opacity=".35"/>
+<rect x="540" y="425" width="150" height="64" fill="#fff" stroke="#111" stroke-width="1.5"/>
+<text x="615.0" y="454" text-anchor="middle" class="b">Send snapshot</text>
+<text x="615.0" y="474" text-anchor="middle" class="s">full resync</text>
+<rect x="759" y="372" width="150" height="64" fill="#000" opacity=".35"/>
+<rect x="755" y="368" width="150" height="64" fill="#fff" stroke="#111" stroke-width="1.5"/>
+<text x="830.0" y="397" text-anchor="middle" class="b">Propagation</text>
+<text x="830.0" y="417" text-anchor="middle" class="s">resumes from there</text>
+<path d="M260,400 L325,400" fill="none" stroke="#fff" stroke-width="4.5" opacity=".9"/>
+<path d="M260,400 L325,400" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M475,400 L505,400 L505,367 L540,367" fill="none" stroke="#fff" stroke-width="4.5" opacity=".9"/>
+<path d="M475,400 L505,400 L505,367 L540,367" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M505,400 L505,457 L540,457" fill="none" stroke="#fff" stroke-width="4.5" opacity=".9"/>
+<path d="M505,400 L505,457 L540,457" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="511" y="359" text-anchor="start" class="l">yes</text>
+<text x="511" y="479" text-anchor="start" class="l">no</text>
+<path d="M690,367 L722,367 L722,400 L755,400" fill="none" stroke="#fff" stroke-width="4.5" opacity=".9"/>
+<path d="M690,367 L722,367 L722,400 L755,400" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M690,457 L722,457 L722,400" fill="none" stroke="#fff" stroke-width="4.5" opacity=".9"/>
+<path d="M690,457 L722,457 L722,400" fill="none" stroke="#111" stroke-width="1.5"/>
+</svg>
