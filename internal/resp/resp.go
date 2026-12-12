@@ -2,6 +2,8 @@ package resp
 
 import (
 	"bufio"
+	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"strconv"
@@ -17,6 +19,20 @@ const (
 	TypeBulkString   ValueType = '$'
 	TypeArray        ValueType = '*'
 )
+
+const crlf = "\r\n"
+
+const minReaderSize = 16
+
+type Status uint8
+
+const (
+	StatusInvalid Status = iota
+	StatusIncomplete
+	StatusCompleted
+)
+
+var errIncomplete = errors.New("incomplete RESP value")
 
 const (
 	NullBulkString = "$-1\r\n"
@@ -111,6 +127,27 @@ func DecodeWithLimits(reader *bufio.Reader, limits Limits) (Value, error) {
 	}
 
 	return decode(reader, limits, 0)
+}
+
+func DecodeFrame(data []byte, limits Limits) (Value, int, Status) {
+	length, err := frameLength(data, limits, 0)
+
+	if errors.Is(err, errIncomplete) {
+		return Value{}, 0, StatusIncomplete
+	}
+
+	if err != nil {
+		return Value{}, 0, StatusInvalid
+	}
+
+	reader := bufio.NewReaderSize(bytes.NewReader(data[:length]), minReaderSize)
+	value, err := DecodeWithLimits(reader, limits)
+
+	if err != nil {
+		return Value{}, 0, StatusInvalid
+	}
+
+	return value, length, StatusCompleted
 }
 
 func (limits Limits) valid() bool {
@@ -208,7 +245,7 @@ func decodeBulkString(reader *bufio.Reader, limits Limits) (Value, error) {
 		return Value{}, fmt.Errorf("bulk length %d exceeds %d", length, limits.MaxBulkLength)
 	}
 
-	buffer := make([]byte, length+2)
+	buffer := make([]byte, length+len(crlf))
 
 	if _, err := io.ReadFull(reader, buffer); err != nil {
 		return Value{}, err
@@ -267,7 +304,7 @@ func readLine(reader *bufio.Reader, limit int) (string, error) {
 	for {
 		fragment, err := reader.ReadSlice('\n')
 
-		if len(line)+len(fragment) > limit+2 {
+		if len(line)+len(fragment) > limit+len(crlf) {
 			return "", fmt.Errorf("RESP line exceeds %d", limit)
 		}
 
@@ -297,4 +334,98 @@ func readLine(reader *bufio.Reader, limit int) (string, error) {
 	}
 
 	return string(line[:len(line)-2]), nil
+}
+
+func frameLength(data []byte, limits Limits, depth int) (int, error) {
+	if depth > limits.MaxDepth {
+		return 0, fmt.Errorf("RESP nesting exceeds %d", limits.MaxDepth)
+	}
+
+	if len(data) == 0 {
+		return 0, errIncomplete
+	}
+
+	switch ValueType(data[0]) {
+	case TypeSimpleString, TypeError, TypeInteger, TypeBulkString, TypeArray:
+	default:
+		return 0, fmt.Errorf("unknown RESP type: %q", data[0])
+	}
+
+	newline := bytes.IndexByte(data, '\n')
+	lineLength := newline
+
+	if newline < 0 {
+		lineLength = len(data)
+	}
+
+	if lineLength > limits.MaxLineLength+len(crlf) {
+		return 0, fmt.Errorf("RESP line exceeds %d", limits.MaxLineLength)
+	}
+
+	if newline < 0 {
+		return 0, errIncomplete
+	}
+
+	header := newline + 1
+
+	switch ValueType(data[0]) {
+	case TypeBulkString:
+		return bulkFrameLength(data, header, limits)
+	case TypeArray:
+		return arrayFrameLength(data, header, limits, depth)
+	default:
+		return header, nil
+	}
+}
+
+func bulkFrameLength(data []byte, header int, limits Limits) (int, error) {
+	length, err := frameCount(data[:header], limits.MaxBulkLength)
+
+	if err != nil || length < 0 {
+		return header, err
+	}
+
+	total := header + length + len(crlf)
+
+	if len(data) < total {
+		return 0, errIncomplete
+	}
+
+	return total, nil
+}
+
+func arrayFrameLength(data []byte, header int, limits Limits, depth int) (int, error) {
+	count, err := frameCount(data[:header], limits.MaxArrayLength)
+
+	if err != nil {
+		return 0, err
+	}
+
+	total := header
+
+	for range max(count, 0) {
+		length, err := frameLength(data[total:], limits, depth+1)
+
+		if err != nil {
+			return 0, err
+		}
+
+		total += length
+	}
+
+	return total, nil
+}
+
+func frameCount(header []byte, limit int) (int, error) {
+	count, err := strconv.Atoi(string(bytes.TrimSuffix(header[1:], []byte(crlf))))
+
+	if err != nil {
+		return 0, fmt.Errorf("invalid RESP length: %w", err)
+	}
+
+	if count < -1 || count > limit {
+		return 0, fmt.Errorf("RESP length %d is outside -1..%d", count, limit)
+	}
+
+	return count, nil
 }

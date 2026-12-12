@@ -3,12 +3,10 @@ package server
 import (
 	"bufio"
 	"context"
-	"errors"
 	"io"
 	"log/slog"
 	"net"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -17,42 +15,6 @@ import (
 	"github.com/nolannguyen1212/memkv/internal/store"
 )
 
-type pipeListener struct {
-	connection net.Conn
-	closed     chan struct{}
-	acceptOnce sync.Once
-	closeOnce  sync.Once
-}
-
-func (listener *pipeListener) Accept() (net.Conn, error) {
-	var connection net.Conn
-	listener.acceptOnce.Do(func() {
-		connection = listener.connection
-	})
-
-	if connection != nil {
-		return connection, nil
-	}
-
-	<-listener.closed
-	return nil, net.ErrClosed
-}
-
-func (listener *pipeListener) Close() error {
-	listener.closeOnce.Do(func() {
-		close(listener.closed)
-	})
-	return nil
-}
-
-func (listener *pipeListener) Addr() net.Addr {
-	return pipeAddress("pipe")
-}
-
-type pipeAddress string
-
-func (address pipeAddress) Network() string { return string(address) }
-func (address pipeAddress) String() string  { return string(address) }
 func startTestServer(t testing.TB, auth string, listener net.Listener) *Server {
 	t.Helper()
 	execution := engine.NewContext(store.New(store.Config{}), nil, nil, engine.SystemConfig{Auth: auth})
@@ -105,15 +67,8 @@ func startTestServer(t testing.TB, auth string, listener net.Listener) *Server {
 
 func startServer(t testing.TB, auth string) net.Conn {
 	t.Helper()
-	serverConnection, clientConnection := net.Pipe()
-	listener := &pipeListener{connection: serverConnection, closed: make(chan struct{})}
-	startTestServer(t, auth, listener)
-	t.Cleanup(func() {
-		if err := clientConnection.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
-			t.Errorf("close client connection: %v", err)
-		}
-	})
-	return clientConnection
+	connection, _ := dialServer(t, startTCPServer(t, auth))
+	return connection
 }
 
 func writeAsync(connection net.Conn, request string) <-chan error {
@@ -229,43 +184,19 @@ func TestServerRequiresAuthentication(t *testing.T) {
 	}
 }
 
-func TestServerOverTCP(t *testing.T) {
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+func TestServerRejectsSecondServe(t *testing.T) {
+	first, err := net.Listen("tcp", "127.0.0.1:0")
 
 	if err != nil {
 		t.Skipf("loopback listener unavailable: %v", err)
 	}
 
-	startTestServer(t, "", listener)
-	connection, err := net.DialTimeout("tcp", listener.Addr().String(), time.Second)
+	server := startTestServer(t, "", first)
+	second, err := net.Listen("tcp", "127.0.0.1:0")
 
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	t.Cleanup(func() {
-		if err := connection.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
-			t.Errorf("close TCP connection: %v", err)
-		}
-	})
-
-	if _, err := io.WriteString(connection, "*1\r\n$4\r\nPING\r\n"); err != nil {
-		t.Fatal(err)
-	}
-
-	response, err := resp.Decode(bufio.NewReader(connection))
-
-	if err != nil || response.String != "PONG" {
-		t.Fatalf("PING response = %#v, error = %v", response, err)
-	}
-}
-
-func TestServerRejectsSecondServe(t *testing.T) {
-	serverConnection, clientConnection := net.Pipe()
-	t.Cleanup(func() { _ = clientConnection.Close() })
-	listener := &pipeListener{connection: serverConnection, closed: make(chan struct{})}
-	server := startTestServer(t, "", listener)
-	second := &pipeListener{closed: make(chan struct{})}
 
 	if err := server.Serve(second); err == nil || !strings.Contains(err.Error(), "already serving") {
 		t.Fatalf("Serve() error = %v", err)

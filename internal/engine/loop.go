@@ -29,7 +29,7 @@ func (request commandRequest) handle(ctx *Context) {
 		request.command.Name,
 		request.command.Args,
 	)
-	ctx.respond(request.reply, result, appendsBefore)
+	ctx.respond(func(result Result) { request.reply <- result }, result, appendsBefore)
 }
 
 type snapshotRequest struct {
@@ -117,8 +117,8 @@ type engineEvent interface {
 
 func (ctx *Context) captureReplicationSnapshot() (store.LogicalSnapshot, int64, error) {
 	if !ctx.running.Load() {
-		ctx.directMu.Lock()
-		defer ctx.directMu.Unlock()
+		ctx.mu.Lock()
+		defer ctx.mu.Unlock()
 		return ctx.Store.Snapshot(), ctx.replicationOffset(), nil
 	}
 
@@ -148,8 +148,8 @@ func (ctx *Context) replicationOffset() int64 {
 
 func (ctx *Context) Checkpoint() (Checkpoint, error) {
 	if !ctx.running.Load() {
-		ctx.directMu.Lock()
-		defer ctx.directMu.Unlock()
+		ctx.mu.Lock()
+		defer ctx.mu.Unlock()
 		return ctx.checkpointOwned()
 	}
 
@@ -186,14 +186,14 @@ func (ctx *Context) checkpointOwned() (Checkpoint, error) {
 }
 
 func (ctx *Context) Run(runContext context.Context) error {
-	ctx.directMu.Lock()
+	ctx.mu.Lock()
 
 	if !ctx.running.CompareAndSwap(false, true) {
-		ctx.directMu.Unlock()
+		ctx.mu.Unlock()
 		return errors.New("engine already running")
 	}
 
-	ctx.directMu.Unlock()
+	ctx.mu.Unlock()
 	close(ctx.ready)
 	defer close(ctx.done)
 
@@ -205,9 +205,13 @@ func (ctx *Context) Run(runContext context.Context) error {
 		case <-runContext.Done():
 			return nil
 		case <-ticker.C:
+			ctx.mu.Lock()
 			ctx.Store.Maintain(ctx.Store.Now())
+			ctx.mu.Unlock()
 		case current := <-ctx.events:
+			ctx.mu.Lock()
 			ctx.dispatch(current)
+			ctx.mu.Unlock()
 		}
 	}
 }
@@ -247,8 +251,8 @@ func (ctx *Context) SubmitCommand(connection *ConnContext, command Command) (Res
 
 func (ctx *Context) Snapshot() (store.LogicalSnapshot, error) {
 	if !ctx.running.Load() {
-		ctx.directMu.Lock()
-		defer ctx.directMu.Unlock()
+		ctx.mu.Lock()
+		defer ctx.mu.Unlock()
 		return ctx.Store.Snapshot(), nil
 	}
 
@@ -282,8 +286,8 @@ func (ctx *Context) Disconnect(connectionID uint64) {
 
 func (ctx *Context) ApplyBatch(commands []QueuedCommand) error {
 	if !ctx.running.Load() {
-		ctx.directMu.Lock()
-		defer ctx.directMu.Unlock()
+		ctx.mu.Lock()
+		defer ctx.mu.Unlock()
 		return ctx.applyBatchOwned(commands)
 	}
 
@@ -311,8 +315,8 @@ func (ctx *Context) RewriteWAL(path string) error {
 	}
 
 	if !ctx.running.Load() {
-		ctx.directMu.Lock()
-		defer ctx.directMu.Unlock()
+		ctx.mu.Lock()
+		defer ctx.mu.Unlock()
 		return rewriter.RewriteAll(ctx.Store.Snapshot(), path)
 	}
 
