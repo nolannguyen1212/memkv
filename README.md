@@ -9,18 +9,40 @@ Features:
 - Transactions with `MULTI` / `EXEC` / `WATCH`.
 - Optional persistence to disk (write-ahead log and snapshots).
 - Asynchronous primary → replica replication.
+- One event loop on `epoll` (Linux) and `kqueue` (macOS), as in Redis.
 
 ## Architecture
 
-![MemKV architecture](assets/architecture.svg)
+<p align="center"><img src="assets/architecture.svg" width="800" alt="MemKV architecture: clients reach an epoll or kqueue wait, then one event loop reads and parses, executes, syncs the WAL once per batch and writes replies; the store, the WAL, the replication backlog and the replicas sit below"></p>
 
-### One event loop
+### Event loop
 
-One goroutine serves all TCP clients using I/O multiplexing, as in Redis. `internal/io_multiplexing` wraps `epoll` on Linux and `kqueue` on macOS. Each iteration reads the ready sockets, executes the commands, syncs the WAL once, and writes the replies.
+One goroutine serves every client, as in Redis. `internal/io_multiplexing` wraps `epoll` on Linux and `kqueue` on macOS. Each iteration of the loop does five things, numbered as in the diagram:
 
-Replication, snapshots and WAL rewrite run in other goroutines. A mutex in the engine keeps them and the event loop from touching data at the same time. Replication links leave the loop at `PSYNC` and use their own goroutines.
+1. **Wait** for ready sockets, for at most 100 ms.
+2. **Read and parse** the bytes of each ready client. `resp.DecodeFrame` tells whether a request is complete, incomplete (keep the bytes and wait for more) or invalid (close the client).
+3. **Execute** each complete command against the store, one at a time.
+4. **Sync** the WAL once for all the writes of this iteration (see [Fsync policy](#fsync-policy)).
+5. **Write** the buffered replies to the sockets.
 
-Because commands run one at a time, a slow command or `fsync` delays every client.
+Sockets are non-blocking and level-triggered. Each client has an input and an output buffer, and the loop only asks to be told when a socket is writable while its output buffer is not empty. A client is closed when it is idle for longer than `server.read_timeout`, or when more than 256 MB of its output is waiting.
+
+Background work (snapshots, WAL rewrite, replication) runs in other goroutines. A mutex in the engine keeps it and the event loop from touching data at the same time. A replica leaves the loop at `PSYNC` and gets its own goroutine.
+
+Because commands run one at a time, a slow command or `fsync` delays every client. Windows is not supported.
+
+#### Event loop throughput
+
+Compared with the earlier design (one goroutine per client plus a command queue), measured with `redis-benchmark -c 100 -n 200000` against a Linux build in Docker on an Apple Silicon Mac, with `fsync_policy: always`. Numbers vary between runs, so treat them as rough.
+
+| Pipeline | Command | Before | After |
+| --- | --- | --- | --- |
+| 1 | `GET` | ~190,000/s | ~220,000/s |
+| 1 | `SET` | ~30,000/s | ~32,000/s |
+| 16 | `GET` | ~280,000/s | ~950,000/s |
+| 16 | `SET` | ~33,000/s | ~95,000/s |
+
+Pipelined `SET` replies come later (about 16 ms median instead of 3 ms), because they wait for the shared flush.
 
 ### Store
 
@@ -56,7 +78,7 @@ Both mechanisms are optional.
 | `everysec` | A background goroutine flushes once per second | Up to one second of acknowledged writes |
 | `no` | Flushed on shutdown only, the OS decides otherwise | Whatever the OS had not flushed |
 
-With `always`, `persistence.wal.group_commit` (default `true`) lets the engine run every command already waiting in its queue, flush once, and then reply to all of them. Concurrent writers share one flush instead of paying for one each. Nothing waits on a timer, so a lone write is flushed immediately, and a group is capped at 256 commands. Replies and replica propagation still wait for the flush.
+With `always`, `persistence.wal.group_commit` (default `true`) lets the event loop run every command it read in one iteration, flush once, and then reply to all of them. Concurrent writers share one flush instead of paying for one each. Nothing waits on a timer, so a lone write is flushed immediately, and a group is capped at 256 commands. Replies and replica propagation still wait for the flush.
 
 In this mode the write is applied to memory before the flush. If the flush fails, the affected clients get an error, later writes are rejected, and memory can hold writes that were never acknowledged until the process restarts from the WAL. Set `group_commit: false` to flush before applying each command instead.
 
@@ -151,8 +173,8 @@ MemKV reads a YAML file and rejects unknown fields.
 ```yaml
 server:
   addr: ":6379"
-  read_timeout: 300          # seconds
-  write_timeout: 300         # seconds
+  read_timeout: 300          # seconds, idle clients are closed
+  write_timeout: 300         # seconds, replication links
   auth: secretpassword
   resp:
     max_bulk_length: 16777216
@@ -174,7 +196,7 @@ persistence:
     rewrite_interval: 3600   # seconds
     max_size_mb: 64
     fsync_policy: always     # always | everysec | no
-    group_commit: true       # share one flush across queued writes (always only)
+    group_commit: true       # share one flush across a batch of writes (always only)
   snapshot:
     enabled: false
     filename: dump.mksp
