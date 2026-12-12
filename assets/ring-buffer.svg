@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 420" width="960" height="420">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#111"/></marker></defs>
+<style>.b{font:700 19px Georgia,"Times New Roman",serif;fill:#111}.g{font:italic 19px Georgia,"Times New Roman",serif;fill:#333}.s{font:italic 14px Georgia,"Times New Roman",serif;fill:#444}.n{font:700 14px Georgia,"Times New Roman",serif;fill:#fff}.w{font:700 17px Georgia,"Times New Roman",serif;fill:#fff}.l{font:italic 15px Georgia,"Times New Roman",serif;fill:#111;stroke:#fff;stroke-width:3.5px;paint-order:stroke}</style>
+<rect width="960" height="420" fill="#0d0d0d"/>
+<rect x="40" y="40" width="880" height="340" fill="#f4f6f2"/>
+<text transform="translate(62,210.0) rotate(-90)" text-anchor="middle" class="g">Backlog</text>
+<path d="M480.0,60.0 A150,150 0 0 1 586.1,103.9 L530.9,159.1 A72,72 0 0 0 480.0,138.0 Z" fill="#e4e4e4" stroke="#111" stroke-width="1.5"/>
+<text x="522.5" y="113.4" text-anchor="middle" style="font:700 20px Georgia,serif;fill:#111">0</text>
+<path d="M586.1,103.9 A150,150 0 0 1 630.0,210.0 L552.0,210.0 A72,72 0 0 0 530.9,159.1 Z" fill="#e4e4e4" stroke="#111" stroke-width="1.5"/>
+<text x="582.6" y="173.5" text-anchor="middle" style="font:700 20px Georgia,serif;fill:#111">1</text>
+<path d="M630.0,210.0 A150,150 0 0 1 586.1,316.1 L530.9,260.9 A72,72 0 0 0 552.0,210.0 Z" fill="#e4e4e4" stroke="#111" stroke-width="1.5"/>
+<text x="582.6" y="258.5" text-anchor="middle" style="font:700 20px Georgia,serif;fill:#111">2</text>
+<path d="M586.1,316.1 A150,150 0 0 1 480.0,360.0 L480.0,282.0 A72,72 0 0 0 530.9,260.9 Z" fill="#fff" stroke="#111" stroke-width="1.5"/>
+<text x="522.5" y="318.6" text-anchor="middle" style="font:700 20px Georgia,serif;fill:#111">3</text>
+<path d="M480.0,360.0 A150,150 0 0 1 373.9,316.1 L429.1,260.9 A72,72 0 0 0 480.0,282.0 Z" fill="#fff" stroke="#111" stroke-width="1.5"/>
+<text x="437.5" y="318.6" text-anchor="middle" style="font:700 20px Georgia,serif;fill:#111">…</text>
+<path d="M373.9,316.1 A150,150 0 0 1 330.0,210.0 L408.0,210.0 A72,72 0 0 0 429.1,260.9 Z" fill="#fff" stroke="#111" stroke-width="1.5"/>
+<text x="377.4" y="258.5" text-anchor="middle" style="font:700 15px Georgia,serif;fill:#111">1048573</text>
+<path d="M330.0,210.0 A150,150 0 0 1 373.9,103.9 L429.1,159.1 A72,72 0 0 0 408.0,210.0 Z" fill="#fff" stroke="#111" stroke-width="1.5"/>
+<text x="377.4" y="173.5" text-anchor="middle" style="font:700 15px Georgia,serif;fill:#111">1048574</text>
+<path d="M373.9,103.9 A150,150 0 0 1 480.0,60.0 L480.0,138.0 A72,72 0 0 0 429.1,159.1 Z" fill="#fff" stroke="#111" stroke-width="1.5"/>
+<text x="437.5" y="113.4" text-anchor="middle" style="font:700 15px Georgia,serif;fill:#111">1048575</text>
+<text x="480" y="208" text-anchor="middle" class="b">1,048,576</text>
+<text x="480" y="230" text-anchor="middle" class="s">slots</text>
+<path d="M610,78 L545.4,75.4" fill="none" stroke="#fff" stroke-width="4.5" opacity=".9"/>
+<path d="M610,78 L545.4,75.4" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="620" y="74" text-anchor="start" class="g">head</text>
+<text x="620" y="94" text-anchor="start" class="s">oldest byte</text>
+<path d="M610,342 L545.4,344.6" fill="none" stroke="#fff" stroke-width="4.5" opacity=".9"/>
+<path d="M610,342 L545.4,344.6" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="620" y="352" text-anchor="start" class="g">tail</text>
+<text x="620" y="372" text-anchor="start" class="s">next write</text>
+<rect x="110" y="330" width="22" height="16" fill="#e4e4e4" stroke="#111" stroke-width="1.5"/>
+<text x="142" y="343" class="s">written</text>
+<rect x="110" y="356" width="22" height="16" fill="#fff" stroke="#111" stroke-width="1.5"/>
+<text x="142" y="369" class="s">free</text>
+</svg>
